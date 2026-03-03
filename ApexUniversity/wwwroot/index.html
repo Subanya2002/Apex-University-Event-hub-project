@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Apex University</title>
+    <base href="/" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link href="ApexUniversity.styles.css" rel="stylesheet" />
+    <link href="manifest.webmanifest" rel="manifest" />
+    <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+    <script type="importmap"></script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import {
+            getFirestore, collection, addDoc, getDocs,
+            getDoc,
+            doc,
+            updateDoc,
+            deleteDoc
+        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
+        import {
+            getAuth,
+            signInWithEmailAndPassword,
+            createUserWithEmailAndPassword,
+            onAuthStateChanged,
+            signOut
+        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+
+        // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+        const firebaseConfig = {
+            apiKey: "AIzaSyBQS0hSafe-MGkH1-ZokvCzVSwhWrZlSVU",
+            authDomain: "apex-events-b26ce.firebaseapp.com",
+            projectId: "apex-events-b26ce",
+            storageBucket: "apex-events-b26ce.firebasestorage.app",
+            messagingSenderId: "667467860003",
+            appId: "1:667467860003:web:926f4e86d53581bb42c996",
+            measurementId: "G-J74480YFCM"
+        };
+
+        let db, storage, auth;
+
+        try {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            storage = getStorage(app);
+            auth = getAuth(app);
+            console.log("🔥 Firebase initialized successfully.");
+        } catch (error) {
+            console.error("❌ Firebase failed to initialize:", error.message);
+        }
+
+        window.firebaseAuth = {
+            signIn: async (email, password) => {
+                try {
+                    if (!auth) throw new Error("Firebase Auth not initialized");
+                    const userInfo = await signInWithEmailAndPassword(auth, email, password);
+                    return { success: true, email: userInfo.user.email };
+                } catch (e) {
+                    return { success: false, error: e.message };
+                }
+            },
+            signUp: async (email, password) => {
+                try {
+                    if (!auth) throw new Error("Firebase Auth not initialized");
+                    const userInfo = await createUserWithEmailAndPassword(auth, email, password);
+                    return { success: true, email: userInfo.user.email };
+                } catch (e) {
+                    return { success: false, error: e.message };
+                }
+            },
+            logout: async () => {
+                if (auth) await signOut(auth);
+            },
+            getUser: () => {
+                if (!auth) return null;
+                return auth.currentUser ? { email: auth.currentUser.email } : null;
+            },
+            onAuthChange: (dotNetObj) => {
+                if (!auth) return;
+                onAuthStateChanged(auth, (user) => {
+                    dotNetObj.invokeMethodAsync('OnAuthStateChanged', user ? { email: user.email } : null);
+                });
+            }
+        };
+
+        window.firebaseInterop = {
+            // New health check for status
+            getDatabaseStatus: async () => {
+                try { return db != null; } catch { return false; }
+            },
+            // Events methods
+            SaveEvent: async (ev) => {
+                try {
+                    if (!db) throw new Error("Firestore not initialized");
+                    const docref = await addDoc(collection(db, "events"), ev);
+                    return { success: true, id: docref.id };
+                } catch (e) {
+                    return { success: false, error: e.message };
+                }
+            },
+            getEvents: async () => {
+                try {
+                    if (!db) {
+                        console.warn("Returning empty events - Firebase not initialized");
+                        return [];
+                    }
+                    const querySnap = await getDocs(collection(db, "events"));
+                    return querySnap.docs.map(doc => {
+                        const data = doc.data();
+                        return { ...data, id: doc.id }; // ID must come last to override any stray 'id' fields
+                    });
+                } catch (e) {
+                    console.error(e);
+                    return [];
+                }
+            },
+            getEventById: async (id) => {
+                console.log("Fetching event:", id);
+                try {
+                    if (!db) throw new Error("Database not initialized");
+                    const docRef = doc(db, "events", id);
+                    const docSnap = await getDoc(docRef);
+                    if (docSnap.exists()) {
+                        return { ...docSnap.data(), id: docSnap.id };
+                    } else {
+                        console.warn("Event not found:", id);
+                        return null;
+                    }
+                } catch (e) {
+                    console.error("Error in getEventById:", e);
+                    return null;
+                }
+            },
+            updateEvent: async (Id, ev) => {
+                try {
+                    if (!db) throw new Error("Firestore not initialized");
+                    const docRef = doc(db, "events", Id)
+                    await updateDoc(docRef, ev);
+                    return { success: true }
+                } catch (e) {
+                    return { success: false, error: e.message };
+                }
+            },
+            deleteEvent: async (id) => {
+                console.log("Firebase: Purging record", id);
+                try {
+                    if (!db) throw new Error("Firestore offline");
+                    const docRef = doc(db, "events", id);
+                    await deleteDoc(docRef);
+                    return { success: true };
+                } catch (e) {
+                    console.error("Firebase Error:", e);
+                    return { success: false, error: e.message };
+                }
+            },
+            // RSVP methods
+            SaveRSVP: async (rsvp) => {
+                try {
+                    if (!db) throw new Error("Firestore not initialized");
+                    const docRef = await addDoc(collection(db, "registrations"), rsvp);
+                    return { success: true, id: docRef.id };
+                } catch (e) {
+                    return { success: false, error: e.message };
+                }
+            },
+            getRegistrations: async () => {
+                try {
+                    if (!db) return [];
+                    const querySnap = await getDocs(collection(db, "registrations"));
+                    return querySnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                } catch (e) {
+                    return [];
+                }
+            },
+            updateRSVP: async (id, data) => {
+                try {
+                    if (!db) throw new Error("Firestore not initialized");
+                    const docRef = doc(db, "registrations", id);
+                    await updateDoc(docRef, data);
+                    return { success: true };
+                } catch (e) {
+                    return { success: false, error: e.message };
+                }
+            },
+            // Feedback methods
+            SaveFeedback: async (feedback) => {
+                try {
+                    if (!db) throw new Error("Firestore not initialized");
+                    const docRef = await addDoc(collection(db, "feedback"), feedback);
+                    return { success: true, Id: docRef.id };
+                } catch (e) {
+                    return { success: false, error: e.message };
+                }
+            },
+            getFeedback: async () => {
+                try {
+                    if (!db) return [];
+                    const querySnap = await getDocs(collection(db, "feedback"));
+                    return querySnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                } catch (e) {
+                    console.error("Error fetching feedback:", e);
+                    return [];
+                }
+            },
+            scrollToElement: (id) => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.scrollIntoView({ behavior: 'smooth' });
+                } else {
+                    console.warn("Element not found for scrolling:", id);
+                }
+            }
+        };
+
+    </script>
+</head>
+
+<body>
+    <div id="app">
+        <svg class="loading-progress">
+            <circle r="40%" cx="50%" cy="50%" />
+            <circle r="40%" cx="50%" cy="50%" />
+        </svg>
+        <div class="loading-progress-text"></div>
+    </div>
+
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">🗙</span>
+    </div>
+    <script src="_framework/blazor.webassembly.js"></script>
+    <script>navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' });</script>
+</body>
+
+</html>

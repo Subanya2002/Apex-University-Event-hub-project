@@ -1,0 +1,94 @@
+@page "/Register"
+@inject IJSRuntime JS
+@using System.Text.Json
+@inject NavigationManager Nav
+
+<PageTitle>Create Account - Apex Events</PageTitle>
+
+<div class="container d-flex align-items-center justify-content-center" style="min-height: 80vh;">
+    <div class="card border-0 shadow-lg rounded-4 p-5" style="max-width: 450px; width: 100%;">
+        <div class="text-center mb-4">
+            <h2 class="fw-bold text-primary mb-2">Create Account</h2>
+            <p class="text-muted">Register as a new Apex student</p>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label fw-bold small">Email Address</label>
+            <input @bind="email" class="form-control form-control-lg border-2" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label fw-bold small">Password</label>
+            <input @bind="password" class="form-control form-control-lg border-2" type="password" />
+        </div>
+
+        <div class="mb-4">
+            <label class="form-label fw-bold small">Confirm Password</label>
+            <input @bind="confirmPassword" class="form-control form-control-lg border-2" type="password" />
+        </div>
+
+        <button class="btn btn-primary btn-lg w-100 rounded-pill py-3 shadow" @onclick="HandleRegister" disabled="@isRegistering">
+            @if (isRegistering)
+            {
+                <span class="spinner-border spinner-border-sm me-2"></span>
+                <span>Creating Account...</span>
+            }
+            else
+            {
+                <span>Register Now</span>
+            }
+        </button>
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="alert @(error.Contains("Success") ? "alert-success" : "alert-danger") mt-3 small text-center border-0 py-2">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i> @error
+            </div>
+        }
+        
+        <div class="mt-4 text-center small">
+            <p class="text-muted">Already have an account? <a href="/Login" class="text-primary fw-bold text-decoration-none">Sign In</a></p>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string email = "";
+    private string password = "";
+    private string confirmPassword = "";
+    private string error = "";
+    private bool isRegistering = false;
+
+    private async Task HandleRegister()
+    {
+        if (string.IsNullOrWhiteSpace(email)) { error = "Email is required"; return; }
+        if (password.Length < 6) { error = "Password must be at least 6 characters"; return; }
+        if (password != confirmPassword) { error = "Passwords do not match"; return; }
+        
+        isRegistering = true;
+        error = "";
+        try
+        {
+            var result = await JS.InvokeAsync<JsonElement>("firebaseAuth.signUp", email, password);
+            bool success = result.TryGetProperty("success", out var s) && s.GetBoolean();
+            
+            if (success)
+            {
+                Nav.NavigateTo("/");
+            }
+            else
+            {
+                error = result.TryGetProperty("error", out var err) ? err.GetString() ?? "Registration failed." : "Registration failed.";
+                if (error.Contains("email-already-in-use")) error = "This email is already registered.";
+            }
+        }
+        catch (Exception ex)
+        {
+            error = "System Error: " + ex.Message;
+        }
+        finally
+        {
+            isRegistering = false;
+        }
+    }
+}

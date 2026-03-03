@@ -1,0 +1,333 @@
+@page "/Feedback"
+@using ApexUniversity.Models
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<PageTitle>Student Voice - Apex Events</PageTitle>
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-2xl rounded-5 overflow-hidden slide-up">
+                <div class="card-header bg-gradient-premium p-5 border-0 text-center position-relative overflow-hidden">
+                    <div class="position-relative z-index-1">
+                        <span class="badge bg-white text-primary rounded-pill px-3 py-2 mb-3 shadow-sm ls-1 fw-bold">EXPERIENCE SURVEY</span>
+                        <h1 class="display-5 fw-bold text-white mb-2">Reflections & Insights</h1>
+                        <p class="text-white-50 lead mb-0">Your perspective shapes the future of Apex campus life.</p>
+                    </div>
+                </div>
+
+                <div class="card-body p-4 p-md-5 bg-white">
+                    @if (events == null)
+                    {
+                        <div class="text-center my-5 py-5">
+                            <div class="spinner-grow text-primary" role="status" style="width: 3rem; height: 3rem;"></div>
+                            <p class="mt-4 text-muted fw-bold">Synchronizing with campus database...</p>
+                        </div>
+                    }
+                    else if (!events.Any())
+                    {
+                        <div class="text-center py-5">
+                             <div class="empty-state-icon mb-4">
+                                <i class="bi bi-calendar-x text-secondary opacity-25 display-1"></i>
+                             </div>
+                            <h3 class="fw-bold text-dark">No Events to Evaluate</h3>
+                            <p class="text-muted px-4">There are currently no active events available for feedback submission.</p>
+                            <button class="btn btn-primary btn-lg mt-4 shadow-lg rounded-pill px-5" @onclick='() => Nav.NavigateTo("/")'>Return to Dashboard</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <EditForm Model="@feedback" OnValidSubmit="HandleFeedback" class="row g-4">
+                            <div class="col-12">
+                                <label class="form-label fw-bold text-muted small text-uppercase ls-1">Which Event did you attend?</label>
+                                <InputSelect @bind-Value="feedback.EventId" class="form-select form-select-lg border-2 rounded-4 shadow-sm">
+                                    <option value="">-- Identify the occasion --</option>
+                                    @foreach (var ev in events)
+                                    {
+                                        <option value="@ev.Id">@ev.Title</option>
+                                    }
+                                </InputSelect>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-bold text-muted small text-uppercase ls-1">Identify Yourself</label>
+                                <div class="input-group">
+                                    <InputText @bind-Value="feedback.StudentName" @bind-Value:after="ValidateStudent" class="form-control form-control-lg border-2 rounded-4 shadow-sm" required />
+                                    @if (feedback.IsJoined)
+                                    {
+                                        <span class="input-group-text bg-success text-white border-0 rounded-4 ms-2">
+                                            <i class="bi bi-patch-check-fill"></i>
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label fw-bold text-muted small text-uppercase ls-1">Your University Email</label>
+                                <div class="input-group">
+                                    <InputText @bind-Value="feedback.StudentEmail" @bind-Value:after="ValidateStudent" type="email" class="form-control form-control-lg border-2 rounded-4 shadow-sm" required />
+                                    @if (feedback.IsJoined)
+                                    {
+                                        <span class="input-group-text bg-success text-white border-0 rounded-4 ms-2">
+                                            <i class="bi bi-person-check-fill"></i>
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="col-12 text-center py-4 bg-light rounded-5 mt-5">
+                                <label class="form-label fw-bold text-muted small text-uppercase ls-1 d-block mb-3">Rate the Atmosphere & Execution</label>
+                                <div class="star-rating d-flex justify-content-center gap-3">
+                                    @for (int i = 1; i <= 5; i++)
+                                    {
+                                        int starIndex = i;
+                                        <div class="star-wrapper @(int.TryParse(feedback.Rating, out var r) && r >= starIndex ? "active" : "")" @onclick="() => SetRating(starIndex)">
+                                            <i class="bi @(int.TryParse(feedback.Rating, out var rating) && rating >= starIndex ? "bi-star-fill" : "bi-star") h2 mb-0 cursor-pointer transition-all"></i>
+                                        </div>
+                                    }
+                                </div>
+                                <InputText @bind-Value="feedback.Rating" hidden aria-hidden="true" />
+                                <div class="mt-3">
+                                    <span class="badge bg-soft-primary px-3 py-2 text-primary rounded-pill fw-bold">
+                                        @(feedback.Rating == "0" ? "Select stars to begin" : $"{feedback.Rating} out of 5 Stars")
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="col-12 mt-5">
+                                <label class="form-label fw-bold text-muted small text-uppercase ls-1">Narrative Insight (Comments)</label>
+                                <InputTextArea @bind-Value="feedback.Comments" class="form-control border-2 rounded-4 shadow-sm" rows="5" required></InputTextArea>
+                            </div>
+
+                            <div class="col-12 mt-4">
+                                @if (feedback.IsJoined)
+                                {
+                                    <div class="alert alert-success border-0 rounded-4 shadow-sm d-flex align-items-center py-2 px-3">
+                                        <i class="bi bi-patch-check-fill fs-4 me-3"></i>
+                                        <div>
+                                            <div class="fw-bold small">VERIFIED ATTENDEE</div>
+                                            <div class="text-muted tiny">Registration match found. You can now submit your feedback.</div>
+                                        </div>
+                                    </div>
+                                }
+                                else if (!string.IsNullOrEmpty(feedback.StudentName) && !string.IsNullOrEmpty(feedback.StudentEmail))
+                                {
+                                    <div class="alert alert-warning border-0 rounded-4 shadow-sm d-flex align-items-center py-2 px-3">
+                                        <i class="bi bi-exclamation-triangle-fill fs-4 me-3"></i>
+                                        <div>
+                                            <div class="fw-bold small">PENDING VERIFICATION</div>
+                                            <div class="text-muted tiny">Please use the details used during registration.</div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+
+                            <div class="col-12 mt-5">
+                                <button type="submit" class="btn btn-primary btn-lg w-100 rounded-pill py-3 fw-bold shadow-lg transition-all" disabled="@(isSubmitting || !feedback.IsJoined)">
+                                    @if (isSubmitting)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                                        <span>Transmitting Data...</span>
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-send-fill me-2"></i>
+                                        <span>Commit Feedback</span>
+                                    }
+                                </button>
+                            </div>
+                        </EditForm>
+
+                        @if (!string.IsNullOrEmpty(statusMessage))
+                        {
+                            <div class="alert mt-5 @(statusMessage.Contains("Error") ? "alert-danger" : "alert-success") border-0 shadow-md text-center py-3 rounded-4 fade-in" role="alert">
+                                 <i class="bi @(statusMessage.Contains("Error") ? "bi-exclamation-octagon-fill" : "bi-check-circle-fill") me-2"></i>
+                                @statusMessage
+                            </div>
+                        }
+                    }
+                </div>
+                
+                <div class="card-footer bg-light border-0 py-4 text-center">
+                    <p class="text-muted small mb-0 px-4">Your contributions directly influence the design of future Apex University events. We appreciate your intellectual honesty.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .bg-gradient-premium { background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); }
+    .shadow-2xl { box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15); }
+    .ls-1 { letter-spacing: 1px; }
+    
+    .cursor-pointer { cursor: pointer; }
+    .bg-soft-primary { background-color: rgba(13, 110, 253, 0.1); }
+    
+    .star-wrapper {
+        color: #e2e8f0;
+        transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    .star-wrapper.active {
+        color: #fbbf24;
+        transform: scale(1.3) rotate(8deg);
+    }
+    .star-wrapper:hover {
+        transform: scale(1.4);
+    }
+
+    .form-control:focus, .form-select:focus {
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 0.25rem rgba(59, 130, 246, 0.1);
+    }
+
+    .slide-up { animation: slideUp 0.8s ease-out; }
+    .fade-in { animation: fadeIn 0.5s ease-in; }
+
+    @@keyframes slideUp {
+        from { transform: translateY(50px); opacity: 0; }
+        to { transform: translateY(0); opacity: 1; }
+    }
+    @@keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+    
+    .z-index-1 { position: relative; z-index: 1; }
+</style>
+
+@code {
+    private EventFeedback feedback = new EventFeedback { Rating = "0" };
+    private List<Event>? events;
+    private bool isSubmitting = false;
+    private string statusMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            events = await JS.InvokeAsync<List<Event>>("firebaseInterop.getEvents");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading events: {ex.Message}");
+        }
+    }
+
+    private async Task ValidateStudent()
+    {
+        if (string.IsNullOrEmpty(feedback.StudentName) || string.IsNullOrEmpty(feedback.StudentEmail))
+        {
+            feedback.IsJoined = false;
+            return;
+        }
+
+        try
+        {
+            var registrations = await JS.InvokeAsync<List<RSVP>>("firebaseInterop.getRegistrations");
+            feedback.IsJoined = registrations.Any(r => 
+                r.EventId == feedback.EventId && 
+                r.StudentEmail?.Trim().ToLower() == feedback.StudentEmail?.Trim().ToLower() &&
+                r.StudentName?.Trim().ToLower() == feedback.StudentName?.Trim().ToLower());
+        }
+        catch { feedback.IsJoined = false; }
+        
+        StateHasChanged();
+    }
+
+    private void SetRating(int r)
+    {
+        feedback.Rating = r.ToString();
+    }
+
+    private async Task HandleFeedback()
+    {
+        if (string.IsNullOrWhiteSpace(feedback.EventId) || feedback.Rating == "0")
+        {
+            statusMessage = "Validation Error: Please select an event and provide a temporal rating.";
+            return;
+        }
+
+        isSubmitting = true;
+        statusMessage = "";
+        try
+        {
+            await ValidateStudent();
+            if (!feedback.IsJoined)
+            {
+                statusMessage = "Error: Only registered students who have joined the event can submit feedback.";
+                isSubmitting = false;
+                return;
+            }
+
+            var selEvent = events?.FirstOrDefault(e => e.Id == feedback.EventId);
+            feedback.EventTitle = selEvent?.Title;
+
+            // Requirement: Only allowed within 23 hours AFTER end time.
+            if (IsFinished(selEvent))
+            {
+                if (DateTime.TryParse(selEvent?.EndDate, out var end))
+                {
+                    var now = DateTime.Now;
+                    if (now > end.AddHours(23))
+                    {
+                        statusMessage = "Error: The 23-hour feedback window for this event has closed.";
+                        return;
+                    }
+                }
+            }
+            else
+            {
+                statusMessage = "Error: Feedback is only allowed for events that have already finished (23-hour window).";
+                return;
+            }
+
+            // Mark attendance automatically
+            var registrations = await JS.InvokeAsync<List<RSVP>>("firebaseInterop.getRegistrations");
+            var matchingRSVP = registrations.FirstOrDefault(r => 
+                r.EventId == feedback.EventId && 
+                r.StudentEmail?.Trim().ToLower() == feedback.StudentEmail?.Trim().ToLower() &&
+                r.StudentName?.Trim().ToLower() == feedback.StudentName?.Trim().ToLower());
+
+            if (matchingRSVP != null)
+            {
+                await JS.InvokeAsync<object>("firebaseInterop.updateRSVP", matchingRSVP.Id, new { joined = true });
+            }
+
+            await JS.InvokeAsync<object>("firebaseInterop.SaveFeedback", feedback);
+            statusMessage = "Success! Your insight has been integrated into our research database.";
+            feedback = new EventFeedback { Rating = "0" };
+            
+            await Task.Delay(3000);
+            Nav.NavigateTo("/");
+        }
+        catch (Exception ex)
+        {
+            statusMessage = "Transmission Error: " + ex.Message;
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    private bool IsFinished(Event? ev)
+    {
+        if (ev == null || string.IsNullOrEmpty(ev.EndDate)) return false;
+        if (DateTime.TryParse(ev.EndDate, out var end))
+        {
+            return DateTime.Now > end;
+        }
+        return false;
+    }
+
+    private bool IsUpcoming(Event? ev)
+    {
+        if (ev == null || string.IsNullOrEmpty(ev.Date)) return true;
+        if (DateTime.TryParse(ev.Date, out var start))
+        {
+            return DateTime.Now < start;
+        }
+        return true;
+    }
+}

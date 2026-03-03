@@ -1,0 +1,29 @@
+@inherits LayoutComponentBase
+
+@* 
+   Main Layout for Apex University Application.
+   This file handles the high-level structure: Side Bar on the left and Content on the right.
+*@
+
+<div class="page">
+    <div class="sidebar">
+        @* The Navigation Menu component is placed here *@
+        <NavMenu />
+    </div>
+
+    <main>
+        @* Top navigation bar showing the portal name *@
+        <div class="top-row px-4">
+            <span class="portal-brand">Apex Events Portal</span>
+        </div>
+
+        <article class="content px-4">
+            @Body
+        </article>
+
+        @* Simple footer for the assignment requirements *@
+        <footer class="text-center py-4 border-top">
+            <p class="text-muted small">&copy; 2026 Apex University. All rights reserved.</p>
+        </footer>
+    </main>
+</div>

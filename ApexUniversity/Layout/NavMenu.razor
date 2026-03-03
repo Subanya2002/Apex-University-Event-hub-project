@@ -1,0 +1,155 @@
+@using System.Text.Json
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+@* 
+   Side Navigation Menu
+   Contains branding and links for Home, Feedback, and Admin access.
+*@
+
+<div class="top-branding ps-4 py-4 d-flex align-items-center">
+    <div class="brand-icon me-2">
+        <i class="bi bi-grid-1x2-fill"></i>
+    </div>
+    <span class="fs-4 fw-bold text-white">Apex Events</span>
+</div>
+
+<div class="nav-links mt-4">
+    <nav class="flex-column">
+        @* Home link - matched with the blue pill design in screenshot *@
+        <div class="nav-item mb-2 mx-3">
+            <NavLink class="nav-link px-4 py-3 rounded-pill d-flex align-items-center" href="" Match="NavLinkMatch.All">
+                <i class="bi bi-house-door-fill me-4 fs-5"></i>
+                <span>Home</span>
+            </NavLink>
+        </div>
+
+        @if (!isAdmin)
+        {
+            @* Feedback Link *@
+            <div class="nav-item mb-2 mx-3 mt-4">
+                <NavLink class="nav-link px-4 py-3 rounded-pill d-flex align-items-center" href="Feedback">
+                    <i class="bi bi-chat-dots-fill me-4 fs-5"></i>
+                    <span>Give Feedback</span>
+                </NavLink>
+            </div>
+
+            @* Admin Login Link *@
+            <div class="nav-item mb-2 mx-3">
+                <NavLink class="nav-link px-4 py-3 rounded-pill d-flex align-items-center" href="Login">
+                    <i class="bi bi-person-fill-lock me-4 fs-5"></i>
+                    <span>Admin Login</span>
+                </NavLink>
+            </div>
+        }
+        else
+        {
+            @* Admin Logged In Dashboard *@
+            <div class="nav-item mb-2 mx-3 mt-4">
+                <NavLink class="nav-link px-4 py-3 rounded-pill d-flex align-items-center" href="AdminDashboard">
+                    <i class="bi bi-speedometer me-4 fs-5"></i>
+                    <span>Dashboard</span>
+                </NavLink>
+            </div>
+
+            <div class="nav-item mb-2 mx-3">
+                <NavLink class="nav-link px-4 py-3 rounded-pill d-flex align-items-center" href="ManageRSVPs">
+                    <i class="bi bi-people-fill me-4 fs-5"></i>
+                    <span>RSVP</span>
+                </NavLink>
+            </div>
+
+            <div class="nav-item mb-2 mx-3">
+                <button class="btn btn-link nav-link px-4 py-3 rounded-pill d-flex align-items-center w-100 text-start border-0" @onclick="HandleLogout">
+                    <i class="bi bi-door-open-fill me-4 fs-5 text-danger"></i>
+                    <span class="text-danger">Logout</span>
+                </button>
+            </div>
+
+            @* Small info for admin *@
+            <div class="mt-5 px-4 text-center">
+                <span class="badge bg-primary bg-opacity-10 text-primary p-2 border border-primary border-opacity-25">
+                    Logged as @adminEmail
+                </span>
+            </div>
+        }
+    </nav>
+</div>
+
+<style>
+    /* 
+       Local styles for the navigation menu.
+       Designed to look modern and matches the screenshot perfectly.
+    */
+    .top-branding {
+        color: white;
+    }
+
+    .brand-icon {
+        background-color: #0d6efd;
+        width: 35px;
+        height: 35px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+    }
+
+    .nav-link {
+        color: #94a3b8 !important; /* Muted gray for non-active links */
+        font-weight: 500;
+        font-size: 0.95rem;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .nav-link:hover {
+        color: white !important;
+        background-color: rgba(255, 255, 255, 0.05);
+    }
+
+    /* Active navigation pill styling */
+    .nav-link.active {
+        background-color: #0d6efd !important;
+        color: white !important;
+        box-shadow: 0 4px 15px rgba(13, 110, 253, 0.3);
+    }
+</style>
+
+@code {
+    private bool isAdmin = false;
+    private string adminEmail = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Setup firebase auth listener for role-based navigation
+        var authRef = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("firebaseAuth.onAuthChange", authRef);
+    }
+
+    [JSInvokable]
+    public void OnAuthStateChanged(JsonElement? user)
+    {
+        // Resetting status
+        isAdmin = false;
+        adminEmail = "";
+
+        if (user != null && user.Value.ValueKind != JsonValueKind.Null)
+        {
+            if (user.Value.TryGetProperty("email", out var emailProp))
+            {
+                adminEmail = emailProp.GetString() ?? "";
+                // Hardcoded admins for the assignment project
+                isAdmin = adminEmail == "admin@gmail.com" || adminEmail == "subanyaamandi30@gmail.com";
+            }
+        }
+        StateHasChanged();
+    }
+
+    private async Task HandleLogout()
+    {
+        await JS.InvokeVoidAsync("firebaseAuth.logout");
+        isAdmin = false;
+        Nav.NavigateTo("/", true);
+    }
+}
+

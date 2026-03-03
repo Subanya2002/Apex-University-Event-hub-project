@@ -1,0 +1,177 @@
+@page "/ReviewFeedback"
+@using ApexUniversity.Models
+@using System.Text.Json
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<PageTitle>Student Feedback - Apex Events</PageTitle>
+
+<div class="container py-5">
+    <div class="d-flex justify-content-between align-items-center mb-5 flex-wrap gap-4">
+        <div>
+            <span class="badge bg-primary rounded-pill px-3 py-2 mb-3 shadow-sm ls-1">STUDENT FEEDBACK</span>
+            <h1 class="display-5 fw-bold text-dark">Student Feedback</h1>
+            <p class="text-muted lead">Read what students have to say about your events.</p>
+        </div>
+        <button class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-bold shadow-sm" @onclick='() => Nav.NavigateTo("/")'>
+            <i class="bi bi-chevron-left me-2"></i> Dashboard
+        </button>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center my-5 py-5 d-flex flex-column align-items-center">
+            <div class="spinner-grow text-primary" role="status" style="width: 3rem; height: 3rem;"></div>
+            <p class="mt-4 h5 text-muted fw-bold">Loading feedback...</p>
+        </div>
+    }
+    else if (allFeedback == null || !allFeedback.Any())
+    {
+        <div class="card border-0 bg-white text-center py-5 rounded-5 shadow-lg border-bottom border-5 border-secondary">
+            <div class="card-body p-5">
+                <i class="bi bi-chat-square-dots display-1 mb-4 text-secondary opacity-25"></i>
+                <h3 class="fw-bold">No Feedback Yet</h3>
+                <p class="text-muted lead px-md-5">There is no feedback to show at the moment. Once students submit their feedback, it will appear here.</p>
+                <button class="btn btn-primary mt-4 rounded-pill px-5 py-3 fw-bold" @onclick='() => Nav.NavigateTo("/")'>View All Events</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4 fade-in">
+            @foreach (var f in allFeedback)
+            {
+                <div class="col">
+                    <div class="card h-100 border-0 shadow-sm rounded-4 feedback-premium-card overflow-hidden">
+                        <div class="card-body p-4 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-start mb-4">
+                                <div class="badge bg-soft-primary text-primary rounded-pill px-3 py-2 fw-bold small text-truncate" style="max-width: 150px;">
+                                    @f.EventTitle
+                                </div>
+                                <div class="d-flex text-warning">
+                                    @for (int i = 1; i <= 5; i++)
+                                    {
+                                        <i class="bi @(int.TryParse(f.Rating, out var r) && r >= i ? "bi-star-fill" : "bi-star") me-1 small"></i>
+                                    }
+                                </div>
+                            </div>
+                            
+                            <div class="feedback-quote mb-4 flex-grow-1">
+                                <p class="card-text text-secondary fst-italic">"@f.Comments"</p>
+                            </div>
+                            
+                            <div class="d-flex align-items-center pt-3 border-top border-light-2 mt-auto">
+                                <div class="avatar-box me-3">
+                                    @(string.IsNullOrEmpty(f.StudentName) ? "S" : f.StudentName.Substring(0, 1).ToUpper())
+                                </div>
+                                <div>
+                                    <h6 class="mb-0 fw-bold">
+                                        @f.StudentName
+                                        @if (f.IsJoined)
+                                        {
+                                            <i class="bi bi-patch-check-fill text-success ms-1 small" title="Verified Attendee"></i>
+                                        }
+                                    </h6>
+                                    <small class="text-muted fw-bold tiny text-uppercase ls-1">Verified Student</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<style>
+    .bg-soft-primary { background-color: rgba(13, 110, 253, 0.08); }
+    .ls-1 { letter-spacing: 1px; }
+    .tiny { font-size: 0.65rem; }
+
+    .feedback-premium-card {
+        transition: all 0.3s cubic-bezier(0.165, 0.84, 0.44, 1);
+        background: #fff;
+    }
+
+    .feedback-premium-card:hover {
+        transform: translateY(-8px);
+        box-shadow: 0 15px 35px rgba(0,0,0,0.08) !important;
+    }
+
+    .feedback-quote {
+        position: relative;
+        padding-left: 20px;
+        border-left: 3px solid rgba(13, 110, 253, 0.2);
+    }
+
+    .avatar-box {
+        width: 40px;
+        height: 40px;
+        background: linear-gradient(135deg, #0d6efd, #00d2ff);
+        color: white;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 1.1rem;
+        box-shadow: 0 4px 8px rgba(13, 110, 253, 0.2);
+    }
+
+    .border-light-2 { border-color: #f8f9fa !important; }
+
+    .fade-in { animation: fadeIn 0.8s ease-out; }
+
+    @@keyframes fadeIn {
+        from { opacity: 0; transform: translateY(20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+</style>
+
+@code {
+    private List<EventFeedback>? allFeedback;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CheckAdminStatus();
+        await LoadFeedback();
+    }
+
+    private async Task CheckAdminStatus()
+    {
+        try 
+        {
+            var user = await JS.InvokeAsync<JsonElement?>("firebaseAuth.getUser");
+            bool isAdmin = false;
+            
+            if (user != null && user.Value.ValueKind != JsonValueKind.Null)
+            {
+                if (user.Value.TryGetProperty("email", out var emailProp)) {
+                    var email = emailProp.GetString();
+                    isAdmin = email == "admin@gmail.com" || email == "subanyaamandi30@gmail.com";
+                }
+            }
+            
+            if (!isAdmin) Nav.NavigateTo("/");
+        }
+        catch { Nav.NavigateTo("/"); }
+    }
+
+    private async Task LoadFeedback()
+    {
+        isLoading = true;
+        try
+        {
+            allFeedback = await JS.InvokeAsync<List<EventFeedback>>("firebaseInterop.getFeedback");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading feedback: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

@@ -1,0 +1,650 @@
+@page "/EventDetails/{Id}"
+@using ApexUniversity.Models
+@using System.Text.Json
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@using Microsoft.AspNetCore.WebUtilities
+
+<PageTitle>Event Insights - Apex Events</PageTitle>
+
+<div class="container py-5">
+    @if (isLoading)
+    {
+        <div class="text-center py-5 my-5">
+            <div class="spinner-border text-primary shadow-sm" style="width: 4rem; height: 4rem;" role="status"></div>
+            <p class="mt-4 h4 text-muted">Loading event details...</p>
+        </div>
+    }
+    else if (eventData == null)
+    {
+        <div class="alert alert-danger border-0 shadow-lg rounded-5 p-5 text-center">
+            <i class="bi bi-exclamation-octagon display-1 mb-4"></i>
+            <h2 class="fw-bold">Event Not Found</h2>
+            <p class="lead">We couldn't find the details for this event. It might have been deleted.</p>
+            <button class="btn btn-primary rounded-pill px-5 py-3 mt-3 fw-bold" @onclick='() => Nav.NavigateTo("/")'>Back to Home</button>
+        </div>
+    }
+    else
+    {
+        <!-- Header Section -->
+        <div class="row g-4 mb-5">
+            <div class="col-12">
+                <nav aria-label="breadcrumb" class="mb-4">
+                    <ol class="breadcrumb bg-light p-3 rounded-pill px-4 shadow-sm d-inline-flex">
+                        <li class="breadcrumb-item"><a href="/" class="text-decoration-none fw-bold">Home</a></li>
+                        <li class="breadcrumb-item active fw-bold text-primary" aria-current="page">@eventData.Title</li>
+                    </ol>
+                </nav>
+                
+                <div class="event-hero card border-0 shadow-lg overflow-hidden rounded-5">
+                    <div class="row g-0">
+                        <div class="col-lg-7 position-relative">
+                            @if (!string.IsNullOrEmpty(eventData.Cover))
+                            {
+                                <img src="@eventData.Cover" class="img-fluid h-100 w-100 object-fit-cover shadow-inner" style="min-height: 480px;" alt="@eventData.Title" />
+                            }
+                            else
+                            {
+                                <div class="bg-gradient-header h-100 w-100 d-flex align-items-center justify-content-center" style="min-height: 400px;">
+                                    <i class="bi bi-calendar-check display-1 text-white opacity-25"></i>
+                                </div>
+                            }
+                            <div class="hero-glass-overlay p-4 p-md-5 text-white d-flex flex-column justify-content-end">
+                                <div class="d-flex gap-2 mb-3">
+                                    <span class="badge bg-blur rounded-pill px-4 py-2 fw-bold">@eventData.Category</span>
+                                    @if (IsOngoing(eventData))
+                                    {
+                                        <span class="badge bg-success rounded-pill px-4 py-2 fw-bold animate-pulse">
+                                            <i class="bi bi-record-fill me-1"></i> ONGOING NOW
+                                        </span>
+                                    }
+                                    else if (IsFinished(eventData))
+                                    {
+                                        <span class="badge bg-secondary rounded-pill px-4 py-2 fw-bold">
+                                            <i class="bi bi-check-circle-fill me-1"></i> EVENT FINISHED
+                                        </span>
+                                    }
+                                </div>
+                                <h1 class="display-3 fw-bold mb-0 text-shadow">@eventData.Title</h1>
+                            </div>
+                        </div>
+                        <div class="col-lg-5 p-4 p-md-5 bg-white d-flex flex-column justify-content-center">
+                            <div class="mb-4 d-flex align-items-center">
+                                <div class="icon-box bg-primary-soft me-3">
+                                    <i class="bi bi-calendar-event h3 mb-0 text-primary"></i>
+                                </div>
+                                <div>
+                                    <small class="text-uppercase text-muted fw-bold ls-1">Date & Time</small>
+                                    <div class="h5 fw-bold mb-0">@eventData.Date</div>
+                                </div>
+                            </div>
+                            
+                            <div class="mb-4 d-flex align-items-center">
+                                <div class="icon-box bg-danger-soft me-3">
+                                    <i class="bi bi-geo-alt h3 mb-0 text-danger"></i>
+                                </div>
+                                <div>
+                                    <small class="text-uppercase text-muted fw-bold ls-1">Location</small>
+                                    <div class="h5 fw-bold mb-0">@eventData.Venue</div>
+                                </div>
+                            </div>
+
+                            <hr class="my-4 opacity-10">
+                            
+                            <div class="d-grid gap-2">
+                                @if (IsUpcoming(eventData))
+                                {
+                                    <button class="btn btn-primary btn-lg rounded-pill py-3 fw-bold shadow-sm" @onclick='() => ScrollToSection("interact-section")'>
+                                        Join the Event
+                                    </button>
+                                }
+                                else if (IsFinished(eventData))
+                                {
+                                    <button class="btn btn-secondary btn-lg rounded-pill py-3 fw-bold shadow-sm" @onclick='() => ScrollToSection("interact-section")'>
+                                        Give Feedback
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Content Section -->
+        <div class="row g-5 mb-5">
+            <div class="col-lg-8">
+                <section class="mb-5 fade-in">
+                    <h3 class="fw-bold text-dark mb-4 d-flex align-items-center">
+                        <span class="title-indicator me-3"></span> Event Description
+                    </h3>
+                    <div class="card border-0 bg-white shadow-premium p-4 p-md-5 rounded-5 border-start border-5 border-primary glass-morphism">
+                        <p class="lead text-secondary lh-lg mb-0" style="white-space: pre-wrap; font-family: 'Inter', sans-serif;">@eventData.Description</p>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- Interaction Section (Register & Feedback) -->
+        <div id="interact-section" class="row justify-content-center">
+            <div class="col-lg-10">
+                <div class="card border-0 shadow-lg rounded-5 overflow-hidden interact-card">
+                    <div class="card-header bg-white border-0 p-0">
+                        <ul class="nav nav-pills nav-fill interact-tabs" id="interactTabs" role="tablist">
+                            @if (IsUpcoming(eventData))
+                            {
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link py-4 @(activeTab == "register" ? "active" : "")" @onclick='() => activeTab = "register"'>
+                                        <i class="bi bi-person-plus me-2"></i> Register
+                                    </button>
+                                </li>
+                            }
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link py-4 @(activeTab == "feedback" ? "active" : "")" @onclick='() => activeTab = "feedback"'>
+                                    <i class="bi bi-star me-2"></i> Feedback
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="card-body p-4 p-md-5 bg-light-soft">
+                        @if (activeTab == "register")
+                        {
+                            <div class="tab-pane fade show active">
+                                <div class="text-center mb-5">
+                                    <h2 class="fw-bold">Register</h2>
+                                    <p class="text-muted">Fill out the form below to join the event.</p>
+                                </div>
+                                <EditForm Model="@rsvpForm" OnValidSubmit="HandleRSVP" class="row g-4 justify-content-center">
+                                    <DataAnnotationsValidator />
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold">Full Student Name</label>
+                                        <InputText @bind-Value="rsvpForm.StudentName" class="form-control form-control-lg border-2 rounded-4" required />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold">University Email</label>
+                                        <InputText @bind-Value="rsvpForm.StudentEmail" type="email" class="form-control form-control-lg border-2 rounded-4" required />
+                                    </div>
+                                    <div class="col-12 text-center mt-5">
+                                        <button type="submit" class="btn btn-primary btn-lg rounded-pill px-5 py-3 fw-bold shadow-lg" disabled="@isSubmitting">
+                                            @if (isSubmitting)
+                                            {
+                                                <span class="spinner-border spinner-border-sm me-2"></span>
+                                                <span>Processing...</span>
+                                            }
+                                            else
+                                            {
+                                                <span>Register</span>
+                                            }
+                                        </button>
+                                    </div>
+                                </EditForm>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="tab-pane fade show active">
+                                <div class="text-center mb-5">
+                                    <h2 class="fw-bold">Give Feedback</h2>
+                                    <p class="text-muted">Share your experience with us.</p>
+                                </div>
+                                <EditForm Model="@feedbackModel" OnValidSubmit="HandleFeedback" class="row g-4 justify-content-center">
+                                    <DataAnnotationsValidator />
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold">Your Name</label>
+                                        <div class="input-group">
+                                            <InputText @bind-Value="feedbackModel.StudentName" @bind-Value:after="ValidateStudent" class="form-control form-control-lg border-2 rounded-4" required />
+                                            @if (feedbackModel.IsJoined)
+                                            {
+                                                <span class="input-group-text bg-success text-white border-0 rounded-4 ms-2">
+                                                    <i class="bi bi-patch-check-fill"></i>
+                                                </span>
+                                            }
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold">Your Email</label>
+                                        <div class="input-group">
+                                            <InputText @bind-Value="feedbackModel.StudentEmail" @bind-Value:after="ValidateStudent" type="email" class="form-control form-control-lg border-2 rounded-4" required />
+                                            @if (feedbackModel.IsJoined)
+                                            {
+                                                <span class="input-group-text bg-success text-white border-0 rounded-4 ms-2">
+                                                    <i class="bi bi-person-check-fill"></i>
+                                                </span>
+                                            }
+                                        </div>
+                                    </div>
+                                    <div class="col-md-12 text-center my-3">
+                                        <div class="star-rating d-flex justify-content-center gap-2 h2">
+                                            @for (int i = 1; i <= 5; i++)
+                                            {
+                                                int starIndex = i;
+                                                <i class="bi @(int.TryParse(feedbackModel.Rating, out var r) && r >= starIndex ? "bi-star-fill text-warning" : "bi-star text-muted-2") cursor-pointer transition-scale" 
+                                                   @onclick="() => SetRating(starIndex)"></i>
+                                            }
+                                        </div>
+                                        <small class="text-muted fw-bold">Rate your experience</small>
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label class="form-label fw-bold">Detailed Feedback</label>
+                                        <InputTextArea @bind-Value="feedbackModel.Comments" class="form-control border-2 rounded-4" rows="4" required></InputTextArea>
+                                    </div>
+                                    <div class="col-md-8 text-start">
+                                        @if (feedbackModel.IsJoined)
+                                        {
+                                            <div class="alert alert-success border-0 rounded-4 shadow-sm d-flex align-items-center py-2 px-3">
+                                                <i class="bi bi-patch-check-fill fs-4 me-3"></i>
+                                                <div>
+                                                    <div class="fw-bold small">VERIFIED ATTENDEE</div>
+                                                    <div class="text-muted tiny">Registration match found. You can now submit your feedback.</div>
+                                                </div>
+                                            </div>
+                                        }
+                                        else if (!string.IsNullOrEmpty(feedbackModel.StudentName) && !string.IsNullOrEmpty(feedbackModel.StudentEmail))
+                                        {
+                                            <div class="alert alert-warning border-0 rounded-4 shadow-sm d-flex align-items-center py-2 px-3">
+                                                <i class="bi bi-exclamation-triangle-fill fs-4 me-3"></i>
+                                                <div>
+                                                    <div class="fw-bold small">PENDING VERIFICATION</div>
+                                                    <div class="text-muted tiny">Please use the details used during registration.</div>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                    <div class="col-12 text-center mt-4">
+                                        <button type="submit" class="btn btn-secondary btn-lg rounded-pill px-5 py-3 fw-bold shadow-lg" disabled="@(isSubmitting || !feedbackModel.IsJoined)">
+                                            @if (isSubmitting)
+                                            {
+                                                <span class="spinner-border spinner-border-sm me-2"></span>
+                                                <span>Sending...</span>
+                                            }
+                                            else
+                                            {
+                                                <span>Submit Feedback</span>
+                                            }
+                                        </button>
+                                    </div>
+                                </EditForm>
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(statusMessage))
+                        {
+                            <div class="alert mt-5 @(statusMessage.Contains("Error") ? "alert-danger" : "alert-success") border-0 shadow-sm text-center py-3 rounded-4 fade-in-scale" role="alert">
+                                <i class="bi @(statusMessage.Contains("Error") ? "bi-exclamation-circle-fill" : "bi-stars") me-2"></i>
+                                @statusMessage
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .bg-gradient-header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+    .bg-gradient-sidebar { background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%); }
+    .bg-light-soft { background-color: #f8fbff; }
+    .bg-primary-soft { background-color: rgba(102, 126, 234, 0.1); }
+    .bg-danger-soft { background-color: rgba(255, 75, 110, 0.1); }
+    
+    .shadow-premium {
+        box-shadow: 0 10px 30px rgba(0,0,0,0.05), 0 1px 8px rgba(0,0,0,0.02);
+    }
+
+    .glass-morphism {
+        background: rgba(255, 255, 255, 0.7) !important;
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    }
+    
+    .hero-glass-overlay {
+        position: absolute;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.1) 60%, transparent 100%);
+    }
+
+    .bg-blur {
+        background: rgba(255, 255, 255, 0.2);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+    
+    .btn-blur-white {
+        background: rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(5px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        transition: all 0.3s ease;
+    }
+    .btn-blur-white:hover {
+        background: rgba(255, 255, 255, 0.25);
+        transform: translateY(-2px);
+    }
+
+    .icon-box {
+        width: 60px; height: 60px;
+        display: flex; align-items: center; justify-content: center;
+        border-radius: 1rem;
+    }
+
+    .title-indicator {
+        display: inline-block;
+        width: 12px; height: 32px;
+        background: #0d6efd;
+        border-radius: 4px;
+    }
+
+    .interact-tabs .nav-link {
+        border-radius: 0;
+        font-weight: bold;
+        color: #6c757d;
+        font-size: 1.1rem;
+        border-bottom: 4px solid transparent;
+        transition: all 0.3s ease;
+    }
+    .interact-tabs .nav-link.active {
+        background-color: transparent !important;
+        color: #0d6efd !important;
+        border-bottom-color: #0d6efd;
+    }
+    .interact-tabs .nav-link:not(.active):hover {
+        background-color: #f8f9fa;
+        color: #495057;
+    }
+
+    .cursor-pointer { cursor: pointer; }
+    .text-muted-2 { color: #dee2e6; }
+    .transition-scale { transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+    .transition-scale:hover { transform: scale(1.3); }
+
+    .animate-pulse { animation: pulse 2s infinite; }
+    @@keyframes pulse {
+        0% { opacity: 0.6; }
+        50% { opacity: 1; }
+        100% { opacity: 0.6; }
+    }
+
+    .fade-in { animation: fadeIn 0.8s ease forwards; }
+    .fade-in-scale { animation: fadeInScale 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+    @@keyframes fadeIn {
+        from { opacity: 0; transform: translateY(20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    @@keyframes fadeInScale {
+        from { opacity: 0; transform: scale(0.9); }
+        to { opacity: 1; transform: scale(1); }
+    }
+
+    .ls-1 { letter-spacing: 1px; }
+    .text-shadow { text-shadow: 0 4px 8px rgba(0,0,0,0.4); }
+</style>
+
+@code {
+    [Parameter] public string? Id { get; set; }
+    private Event? eventData;
+    private RSVP rsvpForm = new RSVP();
+    private EventFeedback feedbackModel = new EventFeedback { Rating = "0" };
+    private string activeTab = "register";
+    private bool isLoading = true;
+    private bool isSubmitting = false;
+    private string statusMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        // OnInitializedAsync logic moved or deprecated
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!string.IsNullOrEmpty(Id))
+        {
+            await LoadEvent();
+            
+            // Handle registration action from query parameter (only if upcoming)
+            var uri = Nav.ToAbsoluteUri(Nav.Uri);
+            if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("action", out var action))
+            {
+                if (action == "register" && IsUpcoming(eventData))
+                {
+                    activeTab = "register";
+                    StateHasChanged();
+                    // Give a small delay for the UI to render before scrolling
+                    await Task.Delay(300);
+                    await ScrollToSection("interact-section");
+                }
+            }
+        }
+        else
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task CheckAdminStatus()
+    {
+        // deprecated
+    }
+
+    private async Task LoadEvent()
+    {
+        isLoading = true;
+        statusMessage = "";
+        try
+        {
+            eventData = await JS.InvokeAsync<Event>("firebaseInterop.getEventById", Id);
+            if (eventData != null)
+            {
+                feedbackModel.EventId = eventData.Id;
+                feedbackModel.EventTitle = eventData.Title;
+                rsvpForm.EventId = eventData.Id;
+                rsvpForm.EventTitle = eventData.Title;
+            }
+            else
+            {
+                 Console.WriteLine($"Event with ID {Id} not found in database.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Critical Error fetching event {Id}: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            if (eventData != null)
+            {
+                activeTab = IsUpcoming(eventData) ? "register" : "feedback";
+            }
+            StateHasChanged();
+        }
+    }
+
+    private void SetRating(int r)
+    {
+        feedbackModel.Rating = r.ToString();
+    }
+
+    private async Task ScrollToSection(string elementId)
+    {
+        try {
+            await JS.InvokeVoidAsync("firebaseInterop.scrollToElement", elementId);
+        } catch { }
+    }
+
+    private async Task HandleRSVP()
+    {
+        if (eventData == null || string.IsNullOrWhiteSpace(rsvpForm.StudentName)) return;
+
+        isSubmitting = true;
+        statusMessage = "";
+        try
+        {
+            rsvpForm.RegistrationDate = DateTime.Now.ToString("f");
+            var result = await JS.InvokeAsync<JsonElement>("firebaseInterop.SaveRSVP", rsvpForm);
+            bool success = result.TryGetProperty("success", out var s) && s.GetBoolean();
+            
+            if (success)
+            {
+                statusMessage = $"Success! {rsvpForm.StudentName}, your registration is confirmed.";
+                rsvpForm = new RSVP { EventId = eventData.Id, EventTitle = eventData.Title };
+            }
+            else
+            {
+                statusMessage = "Error: Database synchronization failed.";
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = "Submission Exception: " + ex.Message;
+        }
+        finally
+        {
+            isSubmitting = false;
+            StateHasChanged();
+            await Task.Delay(5000);
+            statusMessage = "";
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleFeedback()
+    {
+        if (eventData == null) return;
+        
+        if (feedbackModel.Rating == "0")
+        {
+            statusMessage = "Error: Please select a rating (stars) before submitting.";
+            StateHasChanged();
+            return;
+        }
+
+        isSubmitting = true;
+        statusMessage = "";
+
+        // Final verification check
+        await ValidateStudent();
+        if (!feedbackModel.IsJoined)
+        {
+            statusMessage = "Error: Only registered students who have joined can submit feedback.";
+            isSubmitting = false;
+            return;
+        }
+
+        // 23h check
+        if (!string.IsNullOrEmpty(eventData.EndDate) && DateTime.TryParse(eventData.EndDate, out var end))
+        {
+            var now = DateTime.Now;
+            if (now < end)
+            {
+                 statusMessage = "Error: Feedback window hasn't opened yet.";
+                 return;
+            }
+            if (now > end.AddHours(23))
+            {
+                 statusMessage = "Error: The 23-hour feedback window has closed.";
+                 return;
+            }
+        }
+
+        // Final verification check
+        await ValidateStudent();
+        if (!feedbackModel.IsJoined)
+        {
+            statusMessage = "Error: Only registered students who have joined can submit feedback.";
+            return;
+        }
+
+        try
+        {
+            // Mark attendance in the RSVP record (to be sure)
+            var registrations = await JS.InvokeAsync<List<RSVP>>("firebaseInterop.getRegistrations");
+            var matchingRSVP = registrations.FirstOrDefault(r => 
+                r.EventId == eventData.Id && 
+                r.StudentEmail?.Trim().ToLower() == feedbackModel.StudentEmail?.Trim().ToLower() &&
+                r.StudentName?.Trim().ToLower() == feedbackModel.StudentName?.Trim().ToLower());
+
+            if (matchingRSVP != null)
+            {
+                await JS.InvokeAsync<object>("firebaseInterop.updateRSVP", matchingRSVP.Id, new { joined = true });
+            }
+
+            var result = await JS.InvokeAsync<JsonElement>("firebaseInterop.SaveFeedback", feedbackModel);
+            bool success = result.TryGetProperty("success", out var s) && s.GetBoolean();
+            
+            if (success)
+            {
+                statusMessage = "Thank you! Your feedback has been recorded.";
+                feedbackModel = new EventFeedback { Rating = "0", EventId = eventData.Id, EventTitle = eventData.Title };
+            }
+            else
+            {
+                statusMessage = "Error: Could not save feedback to the server.";
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = "Feedback Error: " + ex.Message;
+        }
+        finally
+        {
+            isSubmitting = false;
+            StateHasChanged();
+            await Task.Delay(5000);
+            statusMessage = "";
+            StateHasChanged();
+        }
+    }
+
+    private async Task ValidateStudent()
+    {
+        if (string.IsNullOrEmpty(feedbackModel.StudentName) || string.IsNullOrEmpty(feedbackModel.StudentEmail))
+        {
+            feedbackModel.IsJoined = false;
+            return;
+        }
+
+        try
+        {
+            var registrations = await JS.InvokeAsync<List<RSVP>>("firebaseInterop.getRegistrations");
+            feedbackModel.IsJoined = registrations.Any(r => 
+                r.EventId == eventData?.Id && 
+                r.StudentEmail?.Trim().ToLower() == feedbackModel.StudentEmail?.Trim().ToLower() &&
+                r.StudentName?.Trim().ToLower() == feedbackModel.StudentName?.Trim().ToLower());
+        }
+        catch { feedbackModel.IsJoined = false; }
+        
+        StateHasChanged();
+    }
+
+    private bool IsOngoing(Event? ev)
+    {
+        if (ev == null || string.IsNullOrEmpty(ev.Date) || string.IsNullOrEmpty(ev.EndDate)) return false;
+        if (DateTime.TryParse(ev.Date, out var start) && DateTime.TryParse(ev.EndDate, out var end))
+        {
+            return DateTime.Now >= start && DateTime.Now <= end;
+        }
+        return false;
+    }
+
+    private bool IsUpcoming(Event? ev)
+    {
+        if (ev == null || string.IsNullOrEmpty(ev.Date)) return true;
+        if (DateTime.TryParse(ev.Date, out var start))
+        {
+            return DateTime.Now < start;
+        }
+        return true;
+    }
+
+    private bool IsFinished(Event? ev)
+    {
+        if (ev == null || string.IsNullOrEmpty(ev.EndDate)) return false;
+        if (DateTime.TryParse(ev.EndDate, out var end))
+        {
+            return DateTime.Now > end;
+        }
+        return false;
+    }
+}
+

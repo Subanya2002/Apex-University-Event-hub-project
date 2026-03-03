@@ -1,0 +1,13 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Launch Apex Events",
+            "type": "chrome",
+            "request": "launch",
+            "url": "http://localhost:5245",
+            "webRoot": "${workspaceFolder}/wwwroot",
+            "preLaunchTask": "build"
+        }
+    ]
+}

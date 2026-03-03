@@ -1,0 +1,278 @@
+@page "/"
+@using ApexUniversity.Models
+@using System.Text.Json
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+@* 
+   Apex University - Event Feed
+   This page displays the list of upcoming and ongoing events.
+   I've tried for a clean, professional look for this assignment.
+*@
+
+<PageTitle>Apex Events - Campus Hub</PageTitle>
+
+<div class="container py-4">
+    <!-- Filter Section: Filter by category (All, Upcoming, Ongoing) -->
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+        <h2 class="fw-bold m-0 h4">Latest Campus Events</h2>
+        
+        <div class="filter-pills p-1 bg-light rounded-pill border">
+            <button class="btn btn-sm rounded-pill px-4 @(filter == "All" ? "btn-primary" : "btn-link text-dark text-decoration-none")" @onclick='() => SetFilter("All")'>All Events</button>
+            <button class="btn btn-sm rounded-pill px-4 @(filter == "Upcoming" ? "btn-primary" : "btn-link text-dark text-decoration-none")" @onclick='() => SetFilter("Upcoming")'>Upcoming</button>
+            <button class="btn btn-sm rounded-pill px-4 @(filter == "Ongoing" ? "btn-primary" : "btn-link text-dark text-decoration-none")" @onclick='() => SetFilter("Ongoing")'>Ongoing</button>
+            <button class="btn btn-sm rounded-pill px-4 @(filter == "Past" ? "btn-primary" : "btn-link text-dark text-decoration-none")" @onclick='() => SetFilter("Past")'>Past</button>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        @* Show a simple spinner while data is being fetched from Firebase *@
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading events...</span>
+            </div>
+            <p class="mt-3 text-muted italic small">Getting the latest events...</p>
+        </div>
+    }
+    else if (filteredEvents == null || !filteredEvents.Any())
+    {
+        <div class="text-center py-5 rounded-4 bg-light border border-dashed">
+            <i class="bi bi-calendar-event fs-1 text-muted opacity-25"></i>
+            <p class="mt-3 text-secondary">No events found in this category.</p>
+        </div>
+    }
+    else
+    {
+        @* Grid layout for the event cards as requested *@
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+            @foreach (var ev in filteredEvents)
+            {
+                <div class="col">
+                    <div class="card event-card h-100 border-0 shadow-sm rounded-4 overflow-hidden">
+                        
+                        @* Event Image / Cover - fixed height for consistency *@
+                        <div class="card-image-wrapper">
+                            @if (!string.IsNullOrEmpty(ev.Cover))
+                            {
+                                <img src="@ev.Cover" class="card-img-top object-fit-cover" alt="Event Cover">
+                            }
+                            else
+                            {
+                                <div class="empty-cover d-flex align-items-center justify-content-center bg-light">
+                                    <i class="bi bi-image text-muted"></i>
+                                </div>
+                            }
+                            @if (IsOngoing(ev))
+                            {
+                                <div class="position-absolute top-0 end-0 p-3">
+                                    <span class="badge bg-success shadow-sm rounded-pill px-3 py-2 animate-pulse">
+                                        <i class="bi bi-record-fill me-1"></i> ONGOING
+                                    </span>
+                                </div>
+                            }
+                            else if (IsFinished(ev))
+                            {
+                                <div class="position-absolute top-0 end-0 p-3">
+                                    <span class="badge bg-secondary shadow-sm rounded-pill px-3 py-2">
+                                        <i class="bi bi-check-circle-fill me-1"></i> FINISHED
+                                    </span>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="card-body p-4">
+                            @* Date Line - with icon from screenshot *@
+                            <div class="event-meta mb-2">
+                                <i class="bi bi-calendar-check text-primary me-2"></i>
+                                <span class="small fw-bold text-muted">@ev.Date</span>
+                            </div>
+
+                            @* Dynamic Title and truncated description *@
+                            <h5 class="card-title fw-bold mb-2">@ev.Title</h5>
+                            <p class="card-text text-muted small mb-4">@ev.Description</p>
+
+                            @* Venue Section *@
+                            <div class="event-meta mb-4 mt-auto">
+                                <i class="bi bi-geo-alt-fill text-danger me-2"></i>
+                                <span class="small text-secondary">@ev.Venue</span>
+                            </div>
+
+                            @* Action Buttons: Outline for details, filled for primary actions *@
+                            <div class="d-grid d-flex gap-2">
+                                <button class="btn btn-outline-primary btn-sm rounded-pill flex-grow-1 py-2 fw-bold" @onclick='() => NavigateToDetails(ev.Id)'>
+                                    Details
+                                </button>
+                                
+                                @if (IsUpcoming(ev))
+                                {
+                                    <button class="btn btn-primary btn-sm rounded-pill flex-grow-1 py-2 fw-bold" @onclick='() => Nav.NavigateTo($"/EventDetails/{ev.Id}?action=register")'>
+                                        Register Now
+                                    </button>
+                                }
+                                else if (IsFinished(ev))
+                                {
+                                    <button class="btn btn-secondary btn-sm rounded-pill flex-grow-1 py-2 fw-bold" @onclick='() => Nav.NavigateTo($"/Feedback?eventId={ev.Id}")'>
+                                        Give Feedback
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<style>
+    /* 
+       Card styling adjustments for a premium feel.
+       Transitions and hover effects added for better UX.
+    */
+    .event-card {
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .event-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 10px 25px rgba(0,0,0,0.08) !important;
+    }
+
+    .card-image-wrapper {
+        height: 180px;
+        overflow: hidden;
+    }
+
+    .card-image-wrapper img {
+        height: 100%;
+        width: 100%;
+        transition: transform 0.5s ease;
+    }
+
+    .event-card:hover .card-image-wrapper img {
+        transform: scale(1.05);
+    }
+
+    .empty-cover {
+        height: 100%;
+        width: 100%;
+    }
+
+    .card-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: -webkit-box;
+        -webkit-line-clamp: 2; /* Limit to 2 lines like in clean UI designs */
+        -webkit-box-orient: vertical;
+        height: 3rem;
+    }
+
+    .italic { font-style: italic; }
+
+    .animate-pulse { animation: pulse 2s infinite; }
+    @@keyframes pulse {
+        0% { opacity: 0.7; transform: scale(1); }
+        50% { opacity: 1; transform: scale(1.05); }
+        100% { opacity: 0.7; transform: scale(1); }
+    }
+</style>
+
+@code {
+    private List<Event>? allEvents; // Original data
+    private List<Event>? filteredEvents; // Display data
+    private string filter = "All";
+    private bool isLoading = true;
+
+    private void NavigateToDetails(string? id)
+    {
+        if (id != null) Nav.NavigateTo($"/EventDetails/{id}");
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Load data on page start
+        await FetchEventsFromFirebase();
+    }
+
+    private async Task FetchEventsFromFirebase()
+    {
+        isLoading = true;
+        try
+        {
+            // Calling JavaScript interop for Firebase
+            allEvents = await JS.InvokeAsync<List<Event>>("firebaseInterop.getEvents");
+            
+            // Setting initial display list
+            filteredEvents = allEvents;
+            isLoading = false;
+        }
+        catch (Exception error)
+        {
+            Console.WriteLine("Got an error loading events: " + error.Message);
+            isLoading = false;
+        }
+    }
+
+    private void SetFilter(string category)
+    {
+        filter = category;
+        if (allEvents == null) return;
+
+        if (category == "All")
+        {
+            filteredEvents = allEvents;
+        }
+        else if (category == "Ongoing")
+        {
+            // Strictly time-based ongoing check
+            filteredEvents = allEvents.Where(x => IsOngoing(x)).ToList();
+        }
+        else if (category == "Upcoming")
+        {
+            // Strictly time-based upcoming check (must not be ongoing)
+            filteredEvents = allEvents.Where(x => IsUpcoming(x) && !IsOngoing(x)).ToList();
+        }
+        else if (category == "Past")
+        {
+            // Strictly time-based finished check
+            filteredEvents = allEvents.Where(x => IsFinished(x)).ToList();
+        }
+        else
+        {
+            // Fallback for custom categories
+            filteredEvents = allEvents.Where(x => x.Category == category).ToList();
+        }
+    }
+
+    private bool IsOngoing(Event? ev)
+    {
+        if (ev == null || string.IsNullOrEmpty(ev.Date) || string.IsNullOrEmpty(ev.EndDate)) return false;
+        if (DateTime.TryParse(ev.Date, out var start) && DateTime.TryParse(ev.EndDate, out var end))
+        {
+            return DateTime.Now >= start && DateTime.Now <= end;
+        }
+        return false;
+    }
+
+    private bool IsUpcoming(Event? ev)
+    {
+        if (ev == null || string.IsNullOrEmpty(ev.Date)) return true;
+        if (DateTime.TryParse(ev.Date, out var start))
+        {
+            return DateTime.Now < start;
+        }
+        return true;
+    }
+
+    private bool IsFinished(Event? ev)
+    {
+        if (ev == null || string.IsNullOrEmpty(ev.EndDate)) return false;
+        if (DateTime.TryParse(ev.EndDate, out var end))
+        {
+            return DateTime.Now > end;
+        }
+        return false;
+    }
+}
+
